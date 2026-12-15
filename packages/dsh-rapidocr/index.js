@@ -9,7 +9,11 @@
 // is made.
 //
 // Verified against DeepSeek Harness Desktop 0.2.2-rc.1 (Electron 44.7.0,
-// Node 24.21.0). Every DSH API call below carries a citation.
+// Node 24.21.0) and re-verified against 0.3.0-rc.2 (Electron / Node 24.22.3),
+// where every service this plugin uses keeps its 0.2.2 signature:
+// `tools.register`, `fs.resolve/stat/readBytes/processPath`,
+// `workingDirectory.ensure`, `subprocess.spawn` and `systemPrompt.section`.
+// See docs/compatibility.md for the check and its evidence.
 
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -83,6 +87,8 @@ const GRACE_MS = 5000
  * 1150 sits between `TOOL_READ` (1100) and `TOOL_WRITE` (1200).
  */
 const OCR_SECTION_ORDER = 1150
+/** The hint rendered next to the tool descriptions while `ocr_image` is callable. */
+const OCR_HINT = 'Use ocr_image to read the text out of an image file such as a screenshot, a scanned page or a photo of a document. It accepts PNG and JPEG files and returns the recognised text; the image is processed on this machine and never leaves it.'
 /** PNG signature — `src/image.js:18`. */
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 /** JPEG signature — `src/image.js:19`. */
@@ -679,16 +685,28 @@ export function apply(ctx, config) {
 			},
 		})
 
-		// A short hint so a text-only model learns that it can read images
-		// this way. `ctx.inject` keeps the section optional: it exists only
-		// while the prompt registry is mounted.
+		// A short hint so a model learns that it can read images this way.
+		//
+		// DSH 0.3 moved this pattern to `ToolDefinition.guidance`; a plain
+		// section is kept here so one artifact serves 0.2.2 and 0.3 alike. The
+		// provider re-checks visibility for the viewing scope and never throws:
+		// in 0.3 `ctx.tools.get()` raises TOOL_REGISTRY_UNAVAILABLE for a scope
+		// whose root is not selected yet, and a throw here would fail prompt
+		// assembly, so an unreadable registry renders no hint.
+		// `ctx.inject` keeps the registry optional: the section exists only
+		// while `systemPrompt` is mounted.
 		ctx.inject(['systemPrompt'], (promptCtx) => {
 			promptCtx.systemPrompt.section({
 				name: 'tool:ocr_image',
 				order: OCR_SECTION_ORDER,
-				text: ({ scope }) => ctx.tools.get('ocr_image', scope) === undefined
-					? ''
-					: 'Use ocr_image to read the text out of an image file such as a screenshot, a scanned page or a photo of a document. It accepts PNG and JPEG files and returns the recognised text; the image is processed on this machine and never leaves it.',
+				text: ({ scope }) => {
+					try {
+						if (ctx.tools.get('ocr_image', scope) === undefined) return ''
+					} catch {
+						return ''
+					}
+					return OCR_HINT
+				},
 			})
 		})
 	}

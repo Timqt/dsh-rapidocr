@@ -3,6 +3,11 @@
 Investigation date: 2026-11-06. Target: DeepSeek Harness **Desktop** `0.2.2-rc.1`, profile `desktop`
 (`%USERPROFILE%\.dsh\profiles\desktop`).
 
+> 2026-12-15: this file records the 0.2.2-rc.1 evidence and keeps its original line
+> references. The same calls were re-checked against a running 0.3.0-rc.2 Host; the
+> result, including the one behavioural change, is in
+> [compatibility.md](compatibility.md).
+
 ## 0. Environment facts (verified)
 
 | Fact | Value | Evidence |

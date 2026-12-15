@@ -1,7 +1,7 @@
 {
   "name": "dsh-rapidocr",
-  "version": "0.1.1",
-  "description": "Local CPU OCR for DeepSeek Harness: a model-facing ocr_image tool that reads text out of PNG and JPEG files on this machine, with no GPU, no network call and no vision model.",
+  "version": "0.2.0",
+  "description": "Local CPU OCR for DeepSeek Harness: a model-facing ocr_image tool that returns the exact text of PNG and JPEG files on this machine, line by line with confidence scores, with no GPU, no network call and no vision-model tokens.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "index.js",
@@ -46,7 +46,7 @@
   "homepage": "https://github.com/Timqt/dsh-rapidocr/tree/master/packages/dsh-rapidocr#readme",
   "bugs": "https://github.com/Timqt/dsh-rapidocr/issues",
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0-0",
     "node": ">=20"
   },
   "dsh": {

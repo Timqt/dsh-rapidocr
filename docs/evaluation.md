@@ -2,6 +2,7 @@
 
 > **状态：已实施完成。** 插件 `@local/dsh-rapidocr` 已装入 `desktop` profile 并启用，`ocr_image` 工具已在真实 Host 中验证可用。
 > 实施记录见 **[docs/implementation.md](implementation.md)**；本文保留评估阶段的数据与论证。
+> **2026-12-15 复评：** DSH 升到 0.3.0-rc.2 后插件曾因 `engines.dsh` 上限被整包跳过，默认模型也已换成多模态模型；两处变化对结论的影响见文末《附录 B》，兼容性证据见 [compatibility.md](compatibility.md)。
 
 评估日期：2026-11-06 ｜ 目标运行时：DeepSeek Harness Desktop `0.2.2-rc.1`（Electron 44.7.0 / Node 24.21.0），profile `desktop`
 测试机：Intel i7-10700F @2.9GHz（8 核 / 16 线程，无 GPU），Windows 11
@@ -222,3 +223,41 @@ npm install
 node cli/ocr.js ../samples/screenshot_1280x720.png # 单图识别
 npm run bench                                     # 基准测试 -> node/report_node.{json,md}
 ```
+
+## 附录 B：2026-12-15 复评 —— DSH 0.3 与多模态默认模型
+
+复评时有两处情况变化：
+
+1. **运行时升到 0.3.0-rc.2。** 插件 `engines.dsh` 的上限是 `<0.3.0-0`，Host 判定
+   `incompatible-version` 后整包跳过：条目为空，`ocr_image` 根本没有注册——
+   "装了但没跑"，这是最直接的能力损失。
+2. **默认模型换成 `deepseek-v4.1-flash`**，配置里 `input: [text, image]`。
+   原文 §1 第 1 条"文本模型看不见图"的立论，对当前配置不再成立：直接
+   `read_image` 就能读出截图里的全部文字，连每行置信度数字都读得出来。
+
+因此"还有没有用"要分层回答：
+
+| 卖点 | 2026-11-06 的判断 | 2026-12-15 的判断 |
+|---|---|---|
+| 给纯文本模型补"看图"的能力 | 核心价值 | 降级为兜底：只对无图片输入的模型（如配置里的 `kimi-k3`）成立 |
+| 省视觉 token | 卖点 | 弱化：一张 1280×720 截图只值几百 token |
+| 逐字确定性 + 逐行置信度 | 附带好处 | **上升**：VLM 会漏行、看错数字且不自知 |
+| 图片不出本机 | 卖点 | 仍成立：附件会随请求上传 |
+| 长文档 / 批量处理 | 未强调 | **上升**：A4 68 行 9 s、零 token；VLM 大图既贵又容易漏 |
+| 文本留在会话里 | 未强调 | **上升**：`image-offload` 会把图像从上下文摘掉，OCR 文本不会 |
+
+**结论：** 插件从"让模型看见图"的必需品，变成"稳定、离线、零 token 地逐字提取"的工具。
+对当前默认模型，它的边际价值从"补能力缺口"转为"保质量、保成本"。
+
+0.2.0 据此做了三件事：
+
+- `engines.dsh` 改为 `>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0-0`。
+  直接写 `<0.4.0-0` 无效，预发布版本只匹配自己那一段版本号的比较子，
+  推导过程见 [compatibility.md](compatibility.md)。
+- 用运行中 Host 的服务契约复核了 `tools` / `fs` / `subprocess` /
+  `workingDirectory` / `systemPrompt` 五个服务的签名，调用代码不用改；
+  唯一的行为差异是 `ctx.tools.get()` 在根未选中时会抛
+  `TOOL_REGISTRY_UNAVAILABLE`，提示段已改为静默返回空，避免拖垮提示装配。
+- 已在真实 0.3.0-rc.2 Host 里确认：profile 重新组合后加载器列出 `include:rapidocr`
+  且无 `error`，`ocr_image` 调用返回了参考文本，`tool:ocr_image` 提示段也随工具
+  可见性出现。剩余未覆盖：Windows x64 之外的平台，以及市场条目要等 0.2.0 发布才会更新。

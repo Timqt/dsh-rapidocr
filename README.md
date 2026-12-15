@@ -10,11 +10,21 @@ conversation, the agent is told the file path but never sees the pixels.
 `dsh-rapidocr` closes that gap **on this machine**: the host reads the image
 bytes, hands them to a bundled CPU OCR engine and returns plain text.
 
+Even with a multimodal model, OCR still earns its place: it returns the exact
+line-by-line text with a confidence score per line instead of a paraphrase, costs
+no vision tokens, keeps the pixels on the machine, and survives context
+compaction that offloads images.
+
 - **Private** — images never leave the computer. No network call at all.
 - **Cheap** — no vision-model tokens, no API bill.
 - **Offline** — the 13 MB of ONNX weights ship inside the plugin.
 - **Fast** — a 1280×720 screen capture is recognised in roughly half a second on
   an ordinary 8-core desktop CPU.
+
+Runs on **DSH 0.2.2-rc.1 … 0.2.x and 0.3.0-rc.2 … 0.3.x**, Windows x64, one
+artifact for both lines. The declared range and the evidence behind it, including
+the upgrade items reviewed for 0.3, are in
+[docs/compatibility.md](docs/compatibility.md).
 
 ```
 agent ──▶ ocr_image(file_path) ──▶ DSH Host (index.js)
@@ -140,6 +150,7 @@ a postinstall hook.
 | Document | Contents |
 |---|---|
 | [docs/evaluation.md](docs/evaluation.md) | Why this plugin, the measured numbers, the architecture comparison and the capability boundaries |
+| [docs/compatibility.md](docs/compatibility.md) | Which DSH releases run it, what was verified on 0.3.0-rc.2, and what is still unverified |
 | [docs/implementation.md](docs/implementation.md) | What was actually built, the sidecar protocol, the pitfalls hit on the way, and the remaining known gaps |
 | [docs/dsh-integration.md](docs/dsh-integration.md) | Evidence for the DSH plugin API (file and line references into the host) |
 | [packages/dsh-rapidocr/README.md](packages/dsh-rapidocr/README.md) | The plugin's own manual: configuration, testing, layout |

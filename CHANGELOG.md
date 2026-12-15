@@ -4,6 +4,41 @@ All notable changes to `dsh-rapidocr` are documented here. The format is based o
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] — 2026-12-15
+
+Runs on DeepSeek Harness 0.3. No change to the tool contract, the OCR engine or
+the configuration.
+
+### Fixed
+
+- **The plugin could not load on DSH 0.3.** `engines.dsh` was
+  `>=0.2.2-rc.1 <0.3.0-0`, so a 0.3 Host reported `incompatible-version`, skipped
+  the bundle, and never registered `ocr_image`. The declared range is now
+  `>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0-0`. The second branch is needed
+  because a prerelease only matches a comparator naming its own
+  `major.minor.patch` tuple: `>=0.2.2-rc.1 <0.4.0-0` still rejects
+  `0.3.0-rc.2`. See [docs/compatibility.md](docs/compatibility.md).
+- **The prompt hint could fail prompt assembly on 0.3.** Its section provider
+  calls `ctx.tools.get()`, which raises `TOOL_REGISTRY_UNAVAILABLE` for a scope
+  whose tool root is not selected yet. The provider now returns no hint instead
+  of throwing.
+
+### Changed
+
+- Verified against a running 0.3.0-rc.2 Host: `tools.register`,
+  `fs.resolve/stat/readBytes/processPath`, `workingDirectory.ensure`,
+  `subprocess.spawn` and `systemPrompt.section` all keep their 0.2.2
+  signatures, as does the `ToolDefinition` shape the plugin builds. The bundle
+  then composed in that Host (`include:rapidocr`, no `error`), `ocr_image`
+  recognised an image through the warm sidecar, and the prompt hint appeared in
+  the system prompt.
+- The plugin now states its compatibility policy and the evidence behind it in
+  [docs/compatibility.md](docs/compatibility.md), including the upgrade items
+  reviewed between 0.2.2-rc.1 and 0.3.0-rc.2.
+- `bench/host-harness.mjs` covers the prompt hint as well: hint while the tool is
+  callable, nothing once it is not, and no exception when the registry is
+  unavailable.
+
 ## [0.1.1] — 2026-11-10
 
 Repository and metadata fixes; no change to OCR behaviour or the tool contract.
@@ -64,5 +99,6 @@ First public release, listed in the Open Plugin Market.
 - Bilingual locale files, an original stroke icon, and a sidecar selftest that
   exercises the real JSON Lines protocol.
 
+[0.2.0]: https://github.com/Timqt/dsh-rapidocr/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Timqt/dsh-rapidocr/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Timqt/dsh-rapidocr/releases/tag/v0.1.0

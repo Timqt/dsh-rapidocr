@@ -62,6 +62,7 @@ const fsService = {
 }
 
 const registered = new Map()
+const sections = []
 const tools = {
   register(definition) {
     registered.set(definition.name, definition)
@@ -77,7 +78,12 @@ const ctx = {
   subprocess,
   effect(fn) { return fn() },
   inject(_names, cb) { cb(ctx) },
-  systemPrompt: { section() {} },
+  systemPrompt: {
+    section(definition) {
+      sections.push(definition)
+      return () => {}
+    },
+  },
 }
 
 const module = await import(pathToFileURL(PLUGIN).href)
@@ -102,6 +108,26 @@ console.log('registered tools :', [...registered.keys()].join(', '))
 
 const tool = registered.get('ocr_image')
 if (!tool) throw new Error('ocr_image was not registered')
+
+// The prompt hint is registered next to the tool. It must follow the tool's
+// visibility for the viewing scope, and must never throw: DSH 0.3 raises
+// TOOL_REGISTRY_UNAVAILABLE from `ctx.tools.get()` for a scope whose root is
+// not selected yet, and a throw here would fail prompt assembly.
+const hint = sections[0]
+if (!hint) throw new Error('the ocr_image prompt section was not registered')
+if (!hint.text({ scope: {} }).includes('ocr_image')) throw new Error('the hint must render while the tool is callable')
+
+// Not callable in this scope -> no hint.
+registered.delete('ocr_image')
+if (hint.text({ scope: {} }) !== '') throw new Error('the hint must stay empty while the tool is not callable')
+registered.set('ocr_image', tool)
+
+// Registry unavailable -> no hint, never an exception.
+const savedGet = tools.get
+tools.get = () => { throw new Error('TOOL_REGISTRY_UNAVAILABLE') }
+if (hint.text({ scope: {} }) !== '') throw new Error('an unavailable tool registry must render no hint')
+tools.get = savedGet
+console.log('prompt hint      : gated by tool visibility, silent when the registry throws')
 
 const first = await tool.execute({ file_path: IMAGE }, { agent: undefined, signal: new AbortController().signal })
 console.log('\n--- call 1 ---')

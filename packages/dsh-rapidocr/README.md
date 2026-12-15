@@ -18,6 +18,18 @@ handed to a local ONNX OCR engine and returned as plain text.
 * **Fast** — a 1280×720 screen capture is recognised in roughly half a second
   on an ordinary 8-core desktop CPU.
 
+## Compatibility
+
+| | |
+|---|---|
+| DSH | 0.2.2-rc.1 … 0.2.x, and 0.3.0-rc.2 … 0.3.x (`engines.dsh` carries both branches) |
+| Platform | Windows x64, because the vendored `onnxruntime.dll` is `win32/x64` |
+| Verified on | 0.2.2-rc.1 and 0.3.0-rc.2 |
+
+One artifact serves both lines. The range, the reason it needs two branches, and
+what was re-checked on 0.3 are in
+[docs/compatibility.md](../../docs/compatibility.md).
+
 ## Platform support
 
 Windows x64 only in this release: the vendored ONNX Runtime ships as a prebuilt
