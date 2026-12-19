@@ -7,98 +7,88 @@ is still unverified.
 
 | | |
 |---|---|
-| Declared range | `>=0.2.2-rc.1 <0.3.0-0 \|\| >=0.3.0-rc.2 <0.4.0-0` |
-| Verified on | 0.2.2-rc.1 (2026-11-06), 0.3.0-rc.2 (2026-12-15) |
+| Declared range | `>=0.3.0-rc.2 <0.4.0-0` |
+| Verified on | 0.3.0-rc.2 (2026-12-15 for the API surface, 2026-12-19 for the guidance refactor) |
 | Platform | Windows x64 only — the vendored `onnxruntime.dll` is `win32/x64` |
-| Node | the one DSH ships (24.21.0 on 0.2.2-rc.1, 24.22.3 on 0.3.0-rc.2) |
+| Node | the one DSH ships (24.22.3 on 0.3.0-rc.2) |
 
-Both lines run the **same artifact**: the release carries no version-specific
-branch at runtime.
+**DSH 0.2.x users stay on `dsh-rapidocr@0.2.1`**, which declares
+`>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0-0` and behaves the same; it just
+predates the guidance refactor below.
 
-## Why the range has two branches
+## Why the range narrowed
 
-Prereleases take part in `engines.dsh` matching, but a version with a pre­release
+`0.3.0` replaced the plugin's hand-written prompt section with
+`ToolDefinition.guidance`, the mechanism the 0.3 tool registry documents ("A
+tool's `guidance` registers its system prompt section in the same effect; the
+section renders while the viewing scope's registrations resolve the tool"). That
+field does not exist before 0.2.3-alpha.2, so one artifact can no longer serve
+both lines, and the 0.2 branch was dropped rather than shipping two prompt paths.
+
+## The SemVer trap, kept for the record
+
+Prereleases take part in `engines.dsh` matching, but a version with a prerelease
 suffix only matches a comparator that names the same `major.minor.patch` tuple.
-The obvious widening therefore does **not** work:
+So a range must always name the prerelease it accepts:
 
-| Range | 0.2.2-rc.1 | 0.2.2 | 0.3.0-rc.1 | 0.3.0-rc.2 | 0.3.0 | 0.4.0-rc.1 |
+| Range | 0.2.2-rc.1 | 0.3.0-rc.1 | 0.3.0-rc.2 | 0.3.0 | 0.3.7 | 0.4.0-rc.1 |
 |---|---|---|---|---|---|---|
-| `>=0.2.2-rc.1 <0.3.0-0` (0.1.x) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
-| `>=0.2.2-rc.1 <0.4.0-0` (tempting, wrong) | ✅ | ✅ | ❌ | **❌** | ✅ | ❌ |
-| `>=0.2.2-rc.1 <0.3.0-0 \|\| >=0.3.0-rc.2 <0.4.0-0` (0.2.0) | ✅ | ✅ | ❌ | **✅** | ✅ | ❌ |
-
-`0.3.0-rc.1` is excluded on purpose: it was never tested and 0.3.0-rc.2 is the
-release this range is verified against.
+| `>=0.2.2-rc.1 <0.3.0-0` (0.1.x) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| `>=0.2.2-rc.1 <0.4.0-0` (tempting, wrong) | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ |
+| `>=0.3.0-rc.2 <0.4.0-0` (0.3.0) | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ |
 
 DSH enforces the range twice — at install and at activation. A bundle that fails
-it is skipped without an error dialog: the plugin's rows never appear under
-*Settings → Plugins*, its tools never register, and the only trace is the
-`incompatible-version` entry next to the bundle in the plugin manager.
+it is skipped without an error dialog: the plugin's rows never appear, its tools
+never register, and the only trace is the `incompatible-version` entry next to
+the bundle in the plugin manager.
 
 ## What was verified on 0.3.0-rc.2
 
-The plugin uses five Host services. Their contracts were read from the **running
+The plugin uses four Host services. Their contracts were read from the **running
 Host** (`cordis_inspect` → `Service.listService`) rather than from 0.2.2
 documentation, and every signature the plugin calls is unchanged:
 
 | Service | Call the plugin makes | 0.3.0-rc.2 |
 |---|---|---|
-| `tools` | `register(ToolDefinition)` → disposer | unchanged; `guidance` added, `register(tool, {when})` removed (unused here) |
+| `tools` | `register(ToolDefinition)` → disposer | unchanged; `guidance` added (now used), `register(tool, {when})` removed |
 | `fs` | `resolve(path, {cwd, signal})`, `stat`, `readBytes(target, signal, max)`, `processPath` | unchanged |
 | `workingDirectory` | `ensure(agent, signal)` | unchanged |
 | `subprocess` | `spawn({argv, cwd, stdio, graceMs, env})` → `stdin/stdout/done/terminate/waitForExit` | unchanged |
-| `systemPrompt` | `section({name, order, text})` | unchanged; numeric `order` still accepted |
 
-The `ToolDefinition` shape the plugin builds (`name`, `description`, `parameters`,
-`output.schema`, `output.render`, `output.presentationMeta`, `timeoutMs`,
-`isConcurrencySafe`, `execute(args, exec)`, `presentCall`) is still exact.
-
-### The one behavioural change
-
-0.3 recommends moving a prompt section that is gated by
-`ctx.tools.get(name, scope)` into `ToolDefinition.guidance`. This release keeps
-the plain `systemPrompt.section()` registration so one artifact serves 0.2.2 and
-0.3, and hardens the gate instead: `ctx.tools.get()` raises
-`TOOL_REGISTRY_UNAVAILABLE` for a scope whose root is not selected yet, and a
-throw inside a section provider would fail prompt assembly. The provider now
-swallows that case and renders no hint. `bench/host-harness.mjs` covers all three
-states (tool callable → hint, tool not callable → empty, registry throws → empty
-without an exception).
+`ToolDefinition` keeps the shape the plugin builds (`name`, `description`,
+`parameters`, `output.schema`, `output.render`, `output.presentationMeta`,
+`timeoutMs`, `isConcurrencySafe`, `execute`, `presentCall`).
 
 ### Upgrade-guide review
 
-The installed 0.3.0-rc.2 upgrade index was read for every release between
-0.2.2-rc.1 and 0.3.0-rc.2. Two items touch surfaces this plugin uses, and neither
-requires a code change:
+The 0.3.0-rc.2 upgrade index was read for every release between 0.2.2-rc.1 and
+0.3.0-rc.2. Two items touch surfaces this plugin uses, neither needed a call
+change:
 
 - *Tool executors become root tool registries* (v0.2.3-alpha.2): `ctx.tools`
   routes registrations to per-scope roots. Registering on the plugin context
-  still reaches every root, which is what the plugin does.
+  still reaches every root.
 - *Current working directory moves to `dsh-working-directory-context`*
   (v0.2.3-alpha.4): only the model-facing prompt line moved; the
-  `workingDirectory` service and `ensure()` are unchanged.
+  `workingDirectory` service is unchanged.
 
-## Verified in a live Host
+The same release introduced `ToolDefinition.guidance`, which this plugin adopted
+in 0.3.0.
 
-Desktop 0.3.0-rc.2, profile `desktop`, 2026-12-15 — after the range changed:
+## Verified live
 
-1. **Composition.** Toggling the bundle off and on in the plugin manager
-   (`set_bundle`) recomposed the profile. `list_bundles` reports
-   `@local/dsh-rapidocr` `0.2.0` with no `error`, and the loader lists its entry
-   as `include:rapidocr` with a Config schema — the `incompatible-version`
-   verdict is gone.
-2. **Tool call.** The agent called `ocr_image` on
-   `bench/samples/screenshot_1280x720.png` and received the six reference lines
-   through `output.render`, on a warm sidecar.
-3. **Prompt hint.** The `tool:ocr_image` section rendered into the system prompt
-   while the tool was callable, confirming the gated section and its placement.
+Desktop 0.3.0-rc.2, profile `desktop`:
 
-Still open: platforms other than Windows x64, which need their own
-`onnxruntime` binary, and the published market entry — it keeps advertising
-`0.1.1` and the old range until `0.2.0` is released.
+1. **Composition.** The bundle composes (`include:rapidocr`, no `error`) with a
+   Config schema.
+2. **Tool call.** `ocr_image` recognised `bench/samples/screenshot_1280x720.png`
+   through a warm sidecar and returned the six reference lines.
+3. **Guidance.** After the 0.3.0 refactor the runtime retired the old
+   `tool:ocr_image` section and rendered the tool's own guidance instead
+   ("This replaces the earlier instructions from tool:ocr_image"), which proves
+   both that the new field is honoured and that no second section is registered.
 
-## Downgrading
+## Not verified
 
-DSH 0.2.x users can stay on `0.1.1`, which declared
-`>=0.2.2-rc.1 <0.3.0-0`. The tool contract and configuration are identical
-between `0.1.1` and `0.2.0`.
+Platforms other than Windows x64 need their own `onnxruntime` binary. The
+published market entry lags the repository until the index re-crawls.

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Local OCR",
-    "description": "Recognises text in images on this machine with a local CPU OCR engine. Images never leave the computer."
+    "description": "Recognise text in PNG and JPEG images on this machine with the ocr_image tool, line by line with a confidence score. Windows x64 and printed text only — no handwriting or table structure — and the image never leaves the computer."
   }
 }

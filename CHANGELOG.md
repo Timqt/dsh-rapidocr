@@ -4,6 +4,36 @@ All notable changes to `dsh-rapidocr` are documented here. The format is based o
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] — 2026-12-19
+
+Follows the 0.3 plugin guidance. No change to the OCR engine or the
+configuration; the tool output gains two fields.
+
+### Changed
+
+- **The prompt hint is now the tool's `guidance`.** The separate
+  `systemPrompt.section()` registration is gone, along with the
+  `ctx.tools.get()` visibility probe and its try/catch: the registry renders the
+  section in the same effect as the tool and only while the tool is callable, so
+  the tool and its prompt text cannot drift apart. The guidance now carries the
+  routing hint — prefer this tool over describing the picture when the exact
+  text matters — instead of restating the tool description, as `tool-design`
+  asks ("say each fact once").
+- **`engines.dsh` narrowed to `>=0.3.0-rc.2 <0.4.0-0`.** `guidance` does not
+  exist before 0.2.3-alpha.2, so one artifact no longer serves both lines; DSH
+  0.2.x stays on `0.2.1`.
+- **The tool description describes behaviour, not implementation**: the "local
+  CPU OCR engine" mechanism is gone from it, the offline property stays.
+- **Registrations go through `ctx.effect`**, so the plugin's effect owns the
+  tool registration and its removal.
+- **Locale metadata carries usage and limits**: `meta.description` names the
+  `ocr_image` tool, the accepted formats, the Windows x64 requirement and the
+  printed-text boundary.
+- **Truncation is explicit**: the output gains `truncated` and `totalLines`
+  instead of only an `[truncated]` marker inside the text.
+- `bench/host-harness.mjs` now asserts the guidance shape and that the plugin
+  registers no prompt section of its own.
+
 ## [0.2.1] — 2026-12-19
 
 No change to the OCR engine, the tool contract or the configuration. This release
@@ -114,6 +144,7 @@ First public release, listed in the Open Plugin Market.
 - Bilingual locale files, an original stroke icon, and a sidecar selftest that
   exercises the real JSON Lines protocol.
 
+[0.3.0]: https://github.com/Timqt/dsh-rapidocr/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Timqt/dsh-rapidocr/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Timqt/dsh-rapidocr/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Timqt/dsh-rapidocr/compare/v0.1.0...v0.1.1

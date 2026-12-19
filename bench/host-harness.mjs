@@ -63,6 +63,7 @@ const fsService = {
 
 const registered = new Map()
 const sections = []
+const effects = []
 const tools = {
   register(definition) {
     registered.set(definition.name, definition)
@@ -76,7 +77,11 @@ const ctx = {
   fs: fsService,
   workingDirectory: { async ensure() { return process.cwd() } },
   subprocess,
-  effect(fn) { return fn() },
+  effect(fn) {
+    const cleanup = fn()
+    effects.push(cleanup)
+    return cleanup
+  },
   inject(_names, cb) { cb(ctx) },
   systemPrompt: {
     section(definition) {
@@ -109,31 +114,24 @@ console.log('registered tools :', [...registered.keys()].join(', '))
 const tool = registered.get('ocr_image')
 if (!tool) throw new Error('ocr_image was not registered')
 
-// The prompt hint is registered next to the tool. It must follow the tool's
-// visibility for the viewing scope, and must never throw: DSH 0.3 raises
-// TOOL_REGISTRY_UNAVAILABLE from `ctx.tools.get()` for a scope whose root is
-// not selected yet, and a throw here would fail prompt assembly.
-const hint = sections[0]
-if (!hint) throw new Error('the ocr_image prompt section was not registered')
-if (!hint.text({ scope: {} }).includes('ocr_image')) throw new Error('the hint must render while the tool is callable')
-
-// Not callable in this scope -> no hint.
-registered.delete('ocr_image')
-if (hint.text({ scope: {} }) !== '') throw new Error('the hint must stay empty while the tool is not callable')
-registered.set('ocr_image', tool)
-
-// Registry unavailable -> no hint, never an exception.
-const savedGet = tools.get
-tools.get = () => { throw new Error('TOOL_REGISTRY_UNAVAILABLE') }
-if (hint.text({ scope: {} }) !== '') throw new Error('an unavailable tool registry must render no hint')
-tools.get = savedGet
-console.log('prompt hint      : gated by tool visibility, silent when the registry throws')
+// 0.3 renders a tool's own `guidance` section, only while the tool is callable.
+// The plugin must not register a second section for the same hint ("say each
+// fact once"), so the stub's section registry has to stay empty.
+if (sections.length !== 0) throw new Error('the plugin must not register a system prompt section of its own')
+const guidance = tool.guidance
+if (guidance === undefined) throw new Error('ocr_image must ship its hint as tool guidance')
+if (guidance.order !== 'TOOL_READ') throw new Error('the hint must sit beside the read tool')
+if (typeof guidance.text !== 'string' || !guidance.text.includes('ocr_image')) throw new Error('the guidance text must name the tool')
+console.log('prompt hint      : shipped as ToolDefinition.guidance, no separate section')
 
 const first = await tool.execute({ file_path: IMAGE }, { agent: undefined, signal: new AbortController().signal })
 console.log('\n--- call 1 ---')
 console.log('spawns           :', spawnCount)
 console.log('elapsedMs        :', first.elapsedMs)
 console.log('lines            :', first.lines.length)
+if (typeof first.truncated !== 'boolean' || typeof first.totalLines !== 'number') {
+  throw new Error('the output must report truncated and totalLines')
+}
 console.log('text             :\n' + first.text)
 
 const second = await tool.execute({ file_path: IMAGE }, { agent: undefined, signal: new AbortController().signal })
@@ -146,4 +144,6 @@ console.log('\n--- renderer output (model-facing) ---')
 console.log(JSON.stringify(tool.output.render({ file_path: IMAGE }, first), null, 2).slice(0, 400))
 
 await dispose()
+// Cordis disposes the plugin's effects as part of unloading it.
+for (const cleanup of effects) await cleanup?.()
 console.log('\nafter dispose    : registered tools =', registered.keys().next().value ?? '(none)')

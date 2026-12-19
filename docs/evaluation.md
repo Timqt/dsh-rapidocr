@@ -254,6 +254,8 @@ npm run bench                                     # 基准测试 -> node/report_
 - `engines.dsh` 改为 `>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0-0`。
   直接写 `<0.4.0-0` 无效，预发布版本只匹配自己那一段版本号的比较子，
   推导过程见 [compatibility.md](compatibility.md)。
+- 后续按 0.3 指引把提示段换成 `ToolDefinition.guidance`（不再自注册 section），
+  因此 0.3.0 起 `engines.dsh` 收窄为 `>=0.3.0-rc.2 <0.4.0-0`，0.2.x 用户停在 0.2.1。
 - 用运行中 Host 的服务契约复核了 `tools` / `fs` / `subprocess` /
   `workingDirectory` / `systemPrompt` 五个服务的签名，调用代码不用改；
   唯一的行为差异是 `ctx.tools.get()` 在根未选中时会抛

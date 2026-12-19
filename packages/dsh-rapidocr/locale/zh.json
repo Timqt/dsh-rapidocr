@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "本地 OCR",
-    "description": "在本机用 CPU 离线识别图片中的文字，图片不会离开这台电脑。"
+    "description": "用 ocr_image 工具在本机识别 PNG、JPEG 图片里的文字，逐行返回并附置信度。仅支持 Windows x64 与印刷体（不支持手写和表格结构），图片不会离开这台电脑。"
   }
 }

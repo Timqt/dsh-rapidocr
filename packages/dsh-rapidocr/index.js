@@ -34,11 +34,10 @@ export const name = 'rapidocr'
  * - 'fs'               -> ctx.fs               (path authorisation, byte reads)
  * - 'subprocess'       -> ctx.subprocess       (the long-lived OCR sidecar)
  *
- * `systemPrompt` is deliberately NOT a hard dependency: the model-facing hint
- * is registered through `ctx.inject(['systemPrompt'], …)` so the tool still
- * works in a profile without the prompt registry — the same optional-service
- * pattern `dsh-tool-fs` uses for `attachments`
- * (`dsh-tool-fs/lib/index.js:1980-1982`).
+ * `systemPrompt` is not needed: the model-facing hint ships as the tool's
+ * `guidance`, which the registry renders in the same effect as the tool and only
+ * while the tool is callable, so no profile without a prompt registry has to be
+ * handled here.
  */
 export const inject = ['tools', 'workingDirectory', 'fs', 'subprocess']
 
@@ -77,18 +76,16 @@ const MAX_LOG_BYTES = 64 * 1024
 /** Grace period the subprocess provider gets to shut the sidecar down. */
 const GRACE_MS = 5000
 /**
- * Placement of the `tool:ocr_image` prompt section.
+ * Model-facing routing hint, shipped as the tool's `guidance`.
  *
- * `ctx.systemPrompt.getSectionOrder(name)` only resolves the names in the
- * centrally owned `SECTION_ORDERS` table
- * (`dsh-system-prompt/lib/index.js:10-45`), and that table has no
- * `TOOL_OCR_IMAGE` entry — `section()` rejects a non-finite order
- * (`dsh-system-prompt/lib/index.js:255-258`), so a literal is used instead.
- * 1150 sits between `TOOL_READ` (1100) and `TOOL_WRITE` (1200).
+ * It says what the tool definition does not: when to prefer this tool over
+ * simply looking at the picture. `ToolDefinition.guidance` registers the section
+ * in the same effect as the tool and renders it only while the tool is callable
+ * in the viewing scope, so the tool and its prompt text cannot drift apart and
+ * no `systemPrompt.section()` call is needed. `TOOL_READ` places it beside the
+ * read tool, where the model looks for "get the text out of this file".
  */
-const OCR_SECTION_ORDER = 1150
-/** The hint rendered next to the tool descriptions while `ocr_image` is callable. */
-const OCR_HINT = 'Use ocr_image to read the text out of an image file such as a screenshot, a scanned page or a photo of a document. It accepts PNG and JPEG files and returns the recognised text; the image is processed on this machine and never leaves it.'
+const OCR_GUIDANCE = 'When the exact text matters more than a description — digits, IDs, error messages, a table of values — prefer ocr_image to describing the picture: it returns the recognised lines with a per-line confidence, costs no image tokens, and the image never leaves this machine.'
 /** PNG signature — `src/image.js:18`. */
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 /** JPEG signature — `src/image.js:19`. */
@@ -519,7 +516,10 @@ function toOutputValue(message, path, elapsedMs, maxTextChars) {
 	}
 	let text = lines.map((line) => line.text).join('\n')
 	if (text.length > maxTextChars) text = `${text.slice(0, maxTextChars)}\n[truncated]`
-	return { path, text, lines, elapsedMs }
+	// Omissions are reported, never silent: a caller can tell how many lines the
+	// image really had and whether the text was cut (tool-design: "Mark
+	// omissions and truncation explicitly").
+	return { path, text, lines, elapsedMs, truncated: lines.length < raw.length || text.endsWith('[truncated]'), totalLines: raw.length }
 }
 
 /**
@@ -545,8 +545,6 @@ export function apply(ctx, config) {
 
 	/** The sidecar; created lazily so an unused plugin never spawns a child. */
 	let sidecar = undefined
-	/** Unregisters the tool from the registry. */
-	let unregisterTool = undefined
 	let disposed = false
 
 	if (options.enabled) {
@@ -560,12 +558,13 @@ export function apply(ctx, config) {
 			env: { RAPIDOCR_MAX_PIXELS: String(options.maxPixels) },
 		})
 
-		// The tool is registered on the plugin context, so it is released when
-		// the context goes away; the disposer below unregisters it explicitly.
-		unregisterTool = ctx.tools.register({
+		// Registered through `ctx.effect`: the effect owns the registration and
+		// its removal, so unloading the plugin releases the tool even if the
+		// teardown below fails half way.
+		ctx.effect(() => ctx.tools.register({
 			name: 'ocr_image',
 			description:
-				'Recognise the text inside an image file (PNG or JPEG) with a local CPU OCR engine and return the recognised text. Use it whenever an image may contain text, such as a screenshot, a scanned page or a photo of a document. The image is read on this machine and never leaves it.',
+				'Recognise the text in an image file (PNG or JPEG) and return it line by line. Use it for screenshots, scanned pages and photos of documents. The image is read on this machine and never leaves it.',
 			// Raw JSON Schema: the registry projects `parameters` verbatim
 			// (`dsh-tools/lib/index.js:366-376`).
 			parameters: {
@@ -614,8 +613,16 @@ export function apply(ctx, config) {
 							type: 'number',
 							description: 'Milliseconds spent recognising the image.',
 						},
+						truncated: {
+							type: 'boolean',
+							description: 'Whether the text or the line list was cut short by maxTextChars; the image itself was fully recognised.',
+						},
+						totalLines: {
+							type: 'number',
+							description: 'How many text lines the image actually contained, before any truncation.',
+						},
 					},
-					required: ['path', 'text', 'lines', 'elapsedMs'],
+					required: ['path', 'text', 'lines', 'elapsedMs', 'truncated', 'totalLines'],
 				},
 				// The model-facing envelope mirrors the built-in `read_image`
 				// convention: `<path>…</path><type>…</type><content>…</content>`
@@ -629,6 +636,12 @@ export function apply(ctx, config) {
 			timeoutMs: options.timeoutMs,
 			// The sidecar queues requests internally, so parallel calls are safe.
 			isConcurrencySafe: () => true,
+			// Rendered only while the tool is callable in the viewing scope, in the
+			// same effect as the registration above.
+			guidance: {
+				order: 'TOOL_READ',
+				text: OCR_GUIDANCE,
+			},
 			async execute(args, exec) {
 				const requested = args === null || typeof args !== 'object' ? undefined : args.file_path
 				if (typeof requested !== 'string' || requested.trim().length === 0) {
@@ -683,32 +696,7 @@ export function apply(ctx, config) {
 					locations: [{ path: typeof requested === 'string' ? requested : '' }],
 				}
 			},
-		})
-
-		// A short hint so a model learns that it can read images this way.
-		//
-		// DSH 0.3 moved this pattern to `ToolDefinition.guidance`; a plain
-		// section is kept here so one artifact serves 0.2.2 and 0.3 alike. The
-		// provider re-checks visibility for the viewing scope and never throws:
-		// in 0.3 `ctx.tools.get()` raises TOOL_REGISTRY_UNAVAILABLE for a scope
-		// whose root is not selected yet, and a throw here would fail prompt
-		// assembly, so an unreadable registry renders no hint.
-		// `ctx.inject` keeps the registry optional: the section exists only
-		// while `systemPrompt` is mounted.
-		ctx.inject(['systemPrompt'], (promptCtx) => {
-			promptCtx.systemPrompt.section({
-				name: 'tool:ocr_image',
-				order: OCR_SECTION_ORDER,
-				text: ({ scope }) => {
-					try {
-						if (ctx.tools.get('ocr_image', scope) === undefined) return ''
-					} catch {
-						return ''
-					}
-					return OCR_HINT
-				},
-			})
-		})
+		}))
 	}
 
 	// The disposer returned from `apply` runs when the entry is disabled,
@@ -717,12 +705,6 @@ export function apply(ctx, config) {
 	return async () => {
 		if (disposed) return
 		disposed = true
-		if (unregisterTool !== undefined) {
-			try {
-				unregisterTool()
-			} catch {}
-			unregisterTool = undefined
-		}
 		if (sidecar !== undefined) {
 			await sidecar.dispose()
 			sidecar = undefined

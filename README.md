@@ -21,8 +21,8 @@ compaction that offloads images.
 - **Fast** — a 1280×720 screen capture is recognised in roughly half a second on
   an ordinary 8-core desktop CPU.
 
-Runs on **DSH 0.2.2-rc.1 … 0.2.x and 0.3.0-rc.2 … 0.3.x**, Windows x64, one
-artifact for both lines. The declared range and the evidence behind it, including
+Runs on **DSH 0.3.0-rc.2 … 0.3.x**, Windows x64. DSH 0.2.x users stay on
+`dsh-rapidocr@0.2.1`. The declared range and the evidence behind it, including
 the upgrade items reviewed for 0.3, are in
 [docs/compatibility.md](docs/compatibility.md).
 
