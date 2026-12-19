@@ -4,6 +4,21 @@ All notable changes to `dsh-rapidocr` are documented here. The format is based o
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] — 2026-12-19
+
+No change to the OCR engine, the tool contract or the configuration. This release
+exists to prove the release pipeline: `0.2.0` was published by hand because a
+Trusted Publisher can only be configured on a package that already exists, and
+`0.2.1` is the first version published by GitHub Actions over OIDC — no token, no
+one-time password, with a provenance attestation.
+
+### Changed
+
+- [docs/publishing.md](docs/publishing.md) records what the first hand-made
+  release took: the CLI session stays unauthenticated until `npm login` runs in a
+  real terminal, `npm publish` needs a TTY for its one-time password, and the
+  first upload reserves the name as `0.0.0-stage` while the packument lags.
+
 ## [0.2.0] — 2026-12-15
 
 Runs on DeepSeek Harness 0.3. No change to the tool contract, the OCR engine or
@@ -99,6 +114,7 @@ First public release, listed in the Open Plugin Market.
 - Bilingual locale files, an original stroke icon, and a sidecar selftest that
   exercises the real JSON Lines protocol.
 
+[0.2.1]: https://github.com/Timqt/dsh-rapidocr/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Timqt/dsh-rapidocr/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Timqt/dsh-rapidocr/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Timqt/dsh-rapidocr/releases/tag/v0.1.0
