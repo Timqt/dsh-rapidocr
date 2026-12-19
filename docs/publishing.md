@@ -147,4 +147,39 @@ package is live. The index follows npm's `latest` tag for npm-sourced plugins,
 which means future releases no longer need a maintainer to re-check a pinned
 commit.
 
+## Release log: `0.2.0`, 2026-12-19
+
+What the first real release actually took, for the next person who has to do it.
+
+1. **2FA on the website is only half of it.** The CLI session was still `401`;
+   `npm login --auth-type=web --registry=https://registry.npmjs.org` fixes that
+   from an interactive terminal. Two traps in a non-interactive shell: passing an
+   empty `--scope=` makes npm fall back to the username prompt and die on EOF,
+   and it needs a real TTY to poll for the browser approval.
+2. **`npm publish` needs a TTY of its own.** Every publish asks for a one-time
+   password. Without a TTY the CLI prints `EOTP` with an authorisation URL whose
+   `authId` is redacted (`***`) and exits, so neither the browser flow nor
+   `--otp` can be driven from a script: the publishing command has to run in the
+   user's own terminal.
+3. **The first publish creates a placeholder package.** npm reserves the name as
+   `0.0.0-stage` ("Temporary package placeholder for staged publishing") before
+   the tarball lands. The registry packument lags that upload by a minute or two,
+   which makes a just-published version look missing and makes
+   `npm stage publish` answer `409 Conflict - Cannot stage previously published
+   version` until the metadata catches up. Do not "fix" that conflict by bumping
+   the version: re-read `https://registry.npmjs.org/dsh-rapidocr` first.
+4. **Then release with a tag.** `v0.2.0` was pushed after the manual publish; the
+   workflow took 13 s and skipped, because the version was already on npm.
+
+| Artefact | Value |
+|---|---|
+| npm | `dsh-rapidocr@0.2.0`, `latest` |
+| tarball shasum | `2de4e72e368f4107799f7860f596d8221a397bd0` (identical to the local pack) |
+| files / unpacked | 564 files, 62.4 MB |
+| git tag | `v0.2.0` → commit `c7bed10` |
+| CI | `Publish to npm` run 50478558010, success (skip path) |
+
+Still open after this release: the Trusted Publisher entry, so later versions
+publish from CI instead of asking for a one-time password again.
+
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
