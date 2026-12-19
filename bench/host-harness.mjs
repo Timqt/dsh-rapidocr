@@ -132,6 +132,7 @@ console.log('lines            :', first.lines.length)
 if (typeof first.truncated !== 'boolean' || typeof first.totalLines !== 'number') {
   throw new Error('the output must report truncated and totalLines')
 }
+if (first.lines.some((line) => 'box' in line)) throw new Error('geometry must stay opt-in')
 console.log('text             :\n' + first.text)
 
 const second = await tool.execute({ file_path: IMAGE }, { agent: undefined, signal: new AbortController().signal })
@@ -139,6 +140,13 @@ console.log('\n--- call 2 (warm) ---')
 console.log('spawns           :', spawnCount, '(must stay 1)')
 console.log('elapsedMs        :', second.elapsedMs)
 console.log('identical text   :', first.text === second.text)
+
+// `include_boxes` is the only way to get geometry back.
+const withBoxes = await tool.execute({ file_path: IMAGE, include_boxes: true }, { agent: undefined, signal: new AbortController().signal })
+if (!withBoxes.lines.every((line) => Array.isArray(line.box) && line.box.length === 4)) {
+  throw new Error('include_boxes must return four corner points per line')
+}
+console.log('include_boxes    :', withBoxes.lines.length, 'lines with', withBoxes.lines[0].box.length, 'corners each')
 
 console.log('\n--- renderer output (model-facing) ---')
 console.log(JSON.stringify(tool.output.render({ file_path: IMAGE }, first), null, 2).slice(0, 400))

@@ -4,6 +4,24 @@ All notable changes to `dsh-rapidocr` are documented here. The format is based o
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] — 2026-12-19
+
+Smaller output, clearer failures. No change to the OCR engine or the
+configuration.
+
+### Changed
+
+- **Geometry is opt-in.** `include_boxes` (default off) is now the only way to
+  get the four corner points of each line; text and its confidence are always
+  returned. Eight numbers per line were the largest part of a result that most
+  callers never asked the shape of.
+- **Failures carry a stable `code`** — `RAPIDOCR_BAD_ARGS`,
+  `RAPIDOCR_NOT_FOUND`, `RAPIDOCR_NOT_A_FILE`, `RAPIDOCR_UNSUPPORTED_FORMAT` — so
+  a caller can tell a wrong path from a wrong format instead of matching on the
+  message text.
+- `bench/host-harness.mjs` covers both: geometry absent by default, four corners
+  per line when `include_boxes` is set.
+
 ## [0.3.0] — 2026-12-19
 
 Follows the 0.3 plugin guidance. No change to the OCR engine or the
@@ -144,6 +162,7 @@ First public release, listed in the Open Plugin Market.
 - Bilingual locale files, an original stroke icon, and a sidecar selftest that
   exercises the real JSON Lines protocol.
 
+[0.3.1]: https://github.com/Timqt/dsh-rapidocr/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Timqt/dsh-rapidocr/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Timqt/dsh-rapidocr/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Timqt/dsh-rapidocr/compare/v0.1.1...v0.2.0

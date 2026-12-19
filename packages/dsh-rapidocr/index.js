@@ -501,17 +501,22 @@ async function recognise(sidecar, request, signal) {
  * @param {number} maxTextChars - the character budget for the recognised text.
  * @returns {{ path: string, text: string, lines: object[], elapsedMs: number }} the output value.
  */
-function toOutputValue(message, path, elapsedMs, maxTextChars) {
+function toOutputValue(message, path, elapsedMs, maxTextChars, includeBoxes) {
 	const raw = Array.isArray(message.lines) ? message.lines : []
 	const lines = []
 	let used = 0
 	for (const entry of raw) {
 		const text = typeof entry?.text === 'string' ? entry.text : ''
 		if (lines.length > 0 && used + text.length > maxTextChars) break
-		const box = Array.isArray(entry?.box)
-			? entry.box.map((point) => (Array.isArray(point) ? [Number(point[0]) || 0, Number(point[1]) || 0] : [0, 0]))
-			: []
-		lines.push({ text, score: typeof entry?.score === 'number' ? entry.score : 0, box })
+		const line = { text, score: typeof entry?.score === 'number' ? entry.score : 0 }
+		// Geometry is opt-in: the text is what the model reads, and eight numbers
+		// per line are the largest part of a result nobody asked the shape for.
+		if (includeBoxes === true) {
+			line.box = Array.isArray(entry?.box)
+				? entry.box.map((point) => (Array.isArray(point) ? [Number(point[0]) || 0, Number(point[1]) || 0] : [0, 0]))
+				: []
+		}
+		lines.push(line)
 		used += text.length + 1
 	}
 	let text = lines.map((line) => line.text).join('\n')
@@ -520,6 +525,19 @@ function toOutputValue(message, path, elapsedMs, maxTextChars) {
 	// image really had and whether the text was cut (tool-design: "Mark
 	// omissions and truncation explicitly").
 	return { path, text, lines, elapsedMs, truncated: lines.length < raw.length || text.endsWith('[truncated]'), totalLines: raw.length }
+}
+
+/**
+ * Throw an error carrying a stable code, so the model and the session log can
+ * tell a bad argument from an unreadable file from an unsupported format.
+ * @param {string} code - stable error code.
+ * @param {string} message - human-readable message.
+ * @returns {never} always throws.
+ */
+function fail(code, message) {
+	const error = new Error(message)
+	error.code = code
+	throw error
 }
 
 /**
@@ -575,6 +593,10 @@ export function apply(ctx, config) {
 						type: 'string',
 						description: 'Path to the image file, resolved against the session working directory.',
 					},
+					include_boxes: {
+						type: 'boolean',
+						description: 'Also return the four corner points of every line, in pixels. Off by default: the text is what a caller usually needs, and the geometry is the largest part of the result.',
+					},
 				},
 				required: ['file_path'],
 			},
@@ -602,11 +624,11 @@ export function apply(ctx, config) {
 									score: { type: 'number', description: 'Confidence score of the line.' },
 									box: {
 										type: 'array',
-										description: 'The four corner points of the line box, each a [x, y] pair in pixels.',
+										description: 'The four corner points of the line box, each a [x, y] pair in pixels. Present only when include_boxes is true.',
 										items: { type: 'array', items: { type: 'number' } },
 									},
 								},
-								required: ['text', 'score', 'box'],
+								required: ['text', 'score'],
 							},
 						},
 						elapsedMs: {
@@ -645,8 +667,9 @@ export function apply(ctx, config) {
 			async execute(args, exec) {
 				const requested = args === null || typeof args !== 'object' ? undefined : args.file_path
 				if (typeof requested !== 'string' || requested.trim().length === 0) {
-					throw new Error('file_path must be a non-empty string')
+					fail('RAPIDOCR_BAD_ARGS', 'file_path must be a non-empty string')
 				}
+				const includeBoxes = args.include_boxes === true
 
 				// 1. Resolve the path against the calling session's working directory
 				//    (`dsh-tool-fs/lib/index.js:174-180`).
@@ -660,8 +683,8 @@ export function apply(ctx, config) {
 
 				// 2. Require an existing regular file (`dsh-tool-fs/lib/index.js:194-205`).
 				const info = await ctx.fs.stat(target, exec.signal)
-				if (info === undefined) throw new Error(`cannot read "${target.displayPath}": not found`)
-				if (info.type !== 'file') throw new Error(`cannot read "${target.displayPath}": not a regular file`)
+				if (info === undefined) fail('RAPIDOCR_NOT_FOUND', `cannot read "${target.displayPath}": not found`)
+				if (info.type !== 'file') fail('RAPIDOCR_NOT_A_FILE', `cannot read "${target.displayPath}": not a regular file`)
 
 				// 3. Read the bytes through the filesystem backend so path
 				//    authorisation stays with `ctx.fs`
@@ -671,7 +694,7 @@ export function apply(ctx, config) {
 				// 4. Detect the container from the bytes, never from the name.
 				const mediaType = sniffImageMediaType(data)
 				if (mediaType === undefined) {
-					throw new Error(`cannot read "${target.displayPath}": the file content is not a supported image format; ocr_image accepts PNG and JPEG images`)
+					fail('RAPIDOCR_UNSUPPORTED_FORMAT', `cannot read "${target.displayPath}": the file content is not a supported image format; ocr_image accepts PNG and JPEG images`)
 				}
 
 				// 5. Recognise the text in the sidecar.
@@ -685,7 +708,7 @@ export function apply(ctx, config) {
 				const elapsedMs = Date.now() - started
 
 				// 6. Return a value matching `output.schema`.
-				return toOutputValue(message, ctx.fs.processPath(target), elapsedMs, options.maxTextChars)
+				return toOutputValue(message, ctx.fs.processPath(target), elapsedMs, options.maxTextChars, includeBoxes)
 			},
 			presentCall(args) {
 				const requested = args === null || typeof args !== 'object' ? undefined : args.file_path
