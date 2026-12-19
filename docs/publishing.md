@@ -179,7 +179,16 @@ What the first real release actually took, for the next person who has to do it.
 | git tag | `v0.2.0` → commit `c7bed10` |
 | CI | `Publish to npm` run 50478558010, success (skip path) |
 
-Still open after this release: the Trusted Publisher entry, so later versions
-publish from CI instead of asking for a one-time password again.
+5. **Then the Trusted Publisher took over.** With the entry configured (`Timqt` /
+   `dsh-rapidocr` / `publish.yml`, `npm publish` allowed), `0.2.1` needed nothing
+   but a tag: run 50479004647 took 25 s, the log shows
+   `Signed provenance statement` and `+ dsh-rapidocr@0.2.1`, and the registry
+   publishes `dist.attestations` with an SLSA provenance predicate. No token, no
+   one-time password.
+
+Two things that look like failures but are not, in the minutes after a publish:
+the packument can list the new version while its tarball URL still answers `404`,
+and a raw `Invoke-WebRequest` for that URL kept failing while
+`npm pack <name>@<version>` succeeded. Trust `npm pack`, not a bare GET.
 
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
