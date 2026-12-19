@@ -57,7 +57,26 @@ jobs:
             exit 1
           fi
 
+      # A version can already be on npm when the first release was published by
+      # hand (a Trusted Publisher can only be configured on an existing
+      # package), or when a tag is re-pushed. Publishing the same version again
+      # is rejected by npm, so treat that case as a no-op instead of a failure.
+      - name: Skip when this version is already published
+        id: published
+        working-directory: packages/dsh-rapidocr
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          if npm view "dsh-rapidocr@$version" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "dsh-rapidocr@$version is already on npm; skipping the publish"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dsh-rapidocr@$version is not on npm yet"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Verify the tarball manifest
+        if: steps.published.outputs.skip != 'true'
         working-directory: packages/dsh-rapidocr
         run: |
           set -euo pipefail
@@ -94,10 +113,12 @@ jobs:
           rm -f pack.json ./*.tgz
 
       - name: Publish
+        if: steps.published.outputs.skip != 'true'
         working-directory: packages/dsh-rapidocr
         run: npm publish --access public --provenance
 
       - name: Summary
+        if: steps.published.outputs.skip != 'true'
         run: |
           echo "### Published to npm" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"

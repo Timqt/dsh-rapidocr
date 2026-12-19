@@ -21,6 +21,12 @@ access token with "Bypass 2FA" enabled for creating and publishing any package.
 | Default profile registry | `https://registry.npmmirror.com` — a **read-only mirror**; publishing must target `registry.npmjs.org` |
 | Package name `dsh-rapidocr` | free on npmjs.org |
 
+Re-checked 2026-12-19: `npm whoami --registry=https://registry.npmjs.org` still
+returns `401`, the default registry is still the mirror, and no `Publish to npm`
+workflow run has ever started (the `v0.1.0`/`v0.1.1` tags predate
+`publish.yml`). Nothing has been published to npm, so the first release is
+still free to shape.
+
 ## Recommended path: enable 2FA once, publish from CI without tokens
 
 1. **Enable 2FA on the account.** Without this, neither interactive publishing
@@ -50,8 +56,9 @@ access token with "Bypass 2FA" enabled for creating and publishing any package.
 
 2. **Publish the current version by hand** so the package exists on npmjs.com. A
    Trusted Publisher can only be configured on a package that already exists.
-   `packages/dsh-rapidocr/package.json` is at `0.1.1`, which has never been
-   published to npm, so it is still free to use:
+   `packages/dsh-rapidocr/package.json` is at `0.2.0` — nothing has ever been
+   published to npm, so `0.2.0` is the first npm release and the name is still
+   free to use:
 
    ```powershell
    cd D:\feiniukexinhome\Code\DSH-rapidocr\packages\dsh-rapidocr
@@ -76,14 +83,16 @@ access token with "Bypass 2FA" enabled for creating and publishing any package.
 
 4. **Release with a tag.** [`.github/workflows/publish.yml`](../.github/workflows/publish.yml)
    then publishes on any `v*` tag push, signed with OIDC and accompanied by a
-   provenance attestation. Because `0.1.1` is the first npm release, the next
-   CI-published release is `0.1.2`:
+   provenance attestation. Because `0.2.0` is the first npm release and is
+   published by hand, the first CI-published release is `0.2.1`; tagging
+   `v0.2.0` is still fine — the workflow skips a version that is already on npm
+   instead of failing:
 
    ```powershell
-   # bump packages/dsh-rapidocr/package.json to 0.1.2 first
+   # bump packages/dsh-rapidocr/package.json to 0.2.1 first
    cd D:\feiniukexinhome\Code\DSH-rapidocr
-   git tag -a v0.1.2 -m "dsh-rapidocr 0.1.2"
-   git push origin v0.1.2
+   git tag -a v0.2.1 -m "dsh-rapidocr 0.2.1"
+   git push origin v0.2.1
    ```
 
 ## Alternative: granular access token with bypass 2FA
